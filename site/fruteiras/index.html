@@ -1040,13 +1040,17 @@ function svgPngWH(svg,w,h){return new Promise((res,rej)=>{const img=new Image();
 function svgPng(svg){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));img.onload=()=>{const c=document.createElement('canvas');c.width=2000;c.height=1800;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/png'))};img.onerror=e=>{URL.revokeObjectURL(u);rej(e)};img.src=u})}
 async function baixarCroquis(){
   if(!DL||!window.jspdf){toast('Download indisponível aqui.');return}
-  const list=extras.filter(x=>!x.disc).map(xToC).concat((window._oldCroq||[]).filter(o=>croqSel[o.id]));
-  if(!list.length){toast('Nenhum croqui: adicione um serviço fora do projeto ou selecione os já medidos.');return}
+  const old=(window._oldCroq||[]).filter(o=>croqSel[o.id]);
   const b=$('#bcroq');b.disabled=true;b.innerHTML='<span class="spin"></span> Gerando…';
   try{const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
-    for(let i=0;i<list.length;i++){if(i)pdf.addPage();await croqPrep(list[i]);const png=await svgPng(croquiSVG(list[i]));pdf.addImage(png,'PNG',(297-211)/2,8,211,189.9);pdf.setFontSize(9);pdf.text(`Folha ${i+1}/${list.length}`,287,203,{align:'right'})}
-    await DL.save({filename:`Croquis ${medN()}a medicao Fruteiras.pdf`,data:pdf.output('blob')});logHist('croq','baixou os croquis',`${list.length} folhas`);
-  }catch(e){if(e&&e.code!=='declined')toast('Não foi possível gerar o PDF.')}
+    // mesmos croquis do relatório: todo ponto com foto + todos os serviços fora do projeto, em ordem de estaca
+    const n=await secaoCroquis(pdf,'vist',t=>{b.innerHTML='<span class="spin"></span> '+t},true);
+    for(let i=0;i<old.length;i++){pdf.addPage('a4','landscape');await croqPrep(old[i]);const png=await svgPng(croquiSVG(old[i]));pdf.addImage(png,'PNG',(297-211)/2,8,211,189.9);pdf.setFontSize(9);pdf.text(`Croqui já medido ${i+1}/${old.length}`,287,203,{align:'right'})}
+    if(!n&&!old.length){toast('Nenhum croqui: nenhum ponto com foto nem serviço fora do projeto.');b.disabled=false;b.textContent='Baixar croquis (PDF)';return}
+    if(pdf.getNumberOfPages()>1)pdf.deletePage(1);
+    await DL.save({filename:`Croquis ${medN()}a medicao Fruteiras.pdf`,data:pdf.output('blob')});logHist('croq','baixou os croquis',`${n+old.length} croquis`);
+    if(CONF)toast(`${CONF.pontos} pontos com foto e ${CONF.extrasJuntos+CONF.extrasSoltos} serviços fora do projeto, em ordem de estaca.`);
+  }catch(e){console.error(e);if(e&&e.code!=='declined')toast('Não foi possível gerar o PDF.')}
   b.disabled=false;b.textContent='Baixar croquis (PDF)';
 }
 
@@ -1237,11 +1241,11 @@ async function paginaExtra(doc,x,num,tot,rodape){
   else{doc.setFontSize(8.5);doc.setTextColor(...GRY);doc.setFont('helvetica','normal');doc.text('Sem foto de campo para este serviço.',L,y+6)}
   cqFooter(doc,rodape,num,tot);
 }
-async function secaoCroquis(doc,modo,step){
+async function secaoCroquis(doc,modo,step,todosExtras){
   // conferência: um croqui por ponto, sem repetir, em ordem de estaca
   const pts=[...new Map(pontosCroqui(modo).map(p=>[p.id,p])).values()];
   const comFoto=x=>x.fotoAsset||fotos.some(f=>{const p=P(f.p);return p&&!p.inter&&Math.abs(p.n-(x.i+(x.f||0)/20))<=1});
-  const XS0=[...new Map((modo==='todos'?extras.filter(x=>!x.disc):extras.filter(x=>!x.disc&&comFoto(x))).map(x=>[x.id,x])).values()];
+  const XS0=[...new Map((modo==='todos'||todosExtras?extras.filter(x=>!x.disc):extras.filter(x=>!x.disc&&comFoto(x))).map(x=>[x.id,x])).values()];
   const anexa={},XS=[];
   XS0.forEach(x=>{const e=x.i+(x.f||0)/20,p=pts.find(p=>!p.inter&&Math.abs(p.n-e)<=0.25);if(p)(anexa[p.id]=anexa[p.id]||[]).push(x);else XS.push(x)});
   const items=[...pts.map(p=>({e:p.n,p})),...XS.map(x=>({e:x.i+(x.f||0)/20,x}))].sort((a,b)=>a.e-b.e);

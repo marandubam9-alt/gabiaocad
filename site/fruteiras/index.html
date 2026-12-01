@@ -1197,7 +1197,7 @@ async function paginaPonto(doc,p,num,tot,nomeDe,rodape,xs){xs=xs||[];
   sec('Alerta escrito na memória',[p.balert,p.dalert].filter(Boolean).join(' | '),[160,40,30]);
   if(p.pdf)sec('Do PDF do projeto',p.pdf);
   // fotos reais
-  let y=Math.max(yl,yr)+1;const vist=new Set(),fs=fotosDe(p.id).filter(f=>{const k=f.at||f.id;if(vist.has(k))return false;vist.add(k);return true}).slice(0,3);
+  let y=Math.max(yl,yr)+1;const vist=new Set(),fsAll=fotosDe(p.id).filter(f=>{const k=f.at||f.id;if(vist.has(k))return false;vist.add(k);return true}),fs=fsAll.slice(0,3);
   doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...NAVY);doc.text('FOTOS DE CAMPO',L,y+3);y+=5;
   const vistH=8+pend.length*5.4,boxH=Math.max(28,Math.min(70,H-12-vistH-y-9));
   if(fs.length){const gw=(W-2*L-(fs.length-1)*4)/fs.length;let x=L,hmax=0;
@@ -1211,6 +1211,15 @@ async function paginaPonto(doc,p,num,tot,nomeDe,rodape,xs){xs=xs||[];
     columnStyles:{0:{cellWidth:90},1:{cellWidth:26,fontStyle:'bold'},2:{cellWidth:20,halign:'right'}},
     didParseCell:d=>{if(d.section==='body'&&d.column.index===1)d.cell.styles.textColor=situCor(d.cell.raw)}});
   cqFooter(doc,rodape,num,tot);
+  // fotos que não couberam: continuam em páginas seguintes, 6 por página (3 x 2)
+  const resto=fsAll.slice(3);
+  for(let k=0;k<resto.length;k+=6){const grp=resto.slice(k,k+6);
+    doc.addPage('a4','landscape');cqHeader(doc,`Croqui ${num}  ·  Ponto ${p.id}  ·  Estaca ${p.est.split(' ')[0]}`,'Fotos de campo (continuação)');
+    const gw=(W-2*L-2*4)/3,gh=(H-22-16-6)/2;
+    for(let j=0;j<grp.length;j++){const f=grp[j],x=L+(j%3)*(gw+4),y0=22+Math.floor(j/3)*(gh+6);
+      try{const im=await imgData(f.url||'/_blob/'+f.asset,1100);const h=addImgFit(doc,im,x,y0,gw,gh-(REL_GPS?4:0),true);
+        if(REL_GPS){doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(70);doc.text(pt(`${fmtD(f.at)}${f.geo?'  ·  GPS '+geoTxt(f.geo):'  ·  sem GPS'}`),x,y0+h+3.2)}}catch(e){}}
+    cqFooter(doc,rodape,num,tot)}
 }
 async function paginaExtra(doc,x,num,tot,rodape){
   doc.addPage('a4','landscape');const W=297,H=210,L=10,LW=150,RX=166,RW=121,c=xToC(x),it=D.itens[x.cod]||{s:x.cod,u:''},e=x.i+(x.f||0)/20;
